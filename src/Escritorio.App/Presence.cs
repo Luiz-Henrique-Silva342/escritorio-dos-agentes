@@ -4,6 +4,9 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
 
+// As DLLs do Windows vêm só da pasta do sistema: uma falsa ao lado do programa não é carregada.
+[assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
+
 namespace Escritorio;
 
 /// <summary>

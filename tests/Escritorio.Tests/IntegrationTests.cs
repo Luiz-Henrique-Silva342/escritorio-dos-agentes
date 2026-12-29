@@ -77,12 +77,13 @@ public sealed class IntegrationTests : IDisposable
             create table session_v2(id, parent_id, title, directory, time_busy, time_idle, time_updated, time_archived);
             create table session_part(session_id, type, data, time_created, ordinal);
             insert into session_v2 values('a', null, 'Site', 'C:\dev\site', {{{now}}}, 0, {{{now}}}, null), ('b', null, 'Parado', 'C:\x', 1, {{{now}}}, {{{now}}}, null),
-                ('c', 'a', 'Sub pronto', 'C:\x', 1, 2, {{{now}}}, null), ('d', null, 'Antigo', 'C:\x', 1, 2, 3, null);
+                ('c', 'a', 'Sub pronto', 'C:\x', 1, 2, {{{now}}}, null), ('d', null, 'Antigo', 'C:\x', 1, 2, 3, null),
+                ('x''; drop table session_part; --', null, 'Malicioso', 'C:\x', {{{now}}}, 0, {{{now}}}, null);
             insert into session_part values('a', 'tool', '{"tool":"read","state":{"status":"running","input":{"filePath":"C:/a/b.ts"} } }', 1, 1);
             """ + "\0"), 0, 0, 0));
         sqlite3_close(db);
         var r = new OpencodeSource().Read();
-        Assert.Equal(["Parado|NA PAUSA|", "Site|LENDO|b.ts"], r.Select(a => $"{a.Name}|{a.Verb}|{a.Detail}").Order());
+        Assert.Equal(["Malicioso|PENSANDO|", "Parado|NA PAUSA|", "Site|LENDO|b.ts"], r.Select(a => $"{a.Name}|{a.Verb}|{a.Detail}").Order());
     }
 
     [Fact]

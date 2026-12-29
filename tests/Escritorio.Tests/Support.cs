@@ -3,6 +3,7 @@ using System.Text.Json;
 using Escritorio;
 
 // Os leitores usam variáveis de ambiente do processo; em paralelo, um teste atrapalharia o outro.
+[assembly: System.Runtime.InteropServices.DefaultDllImportSearchPaths(System.Runtime.InteropServices.DllImportSearchPath.System32)]
 [assembly: CollectionBehavior(DisableTestParallelization = true)]
 
 namespace Escritorio.Tests;
