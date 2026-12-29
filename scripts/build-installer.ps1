@@ -11,7 +11,8 @@ function Invoke-Dotnet {
     if ($LASTEXITCODE -ne 0) { throw "Falhou: dotnet $args" }
 }
 
-if (Test-Path -LiteralPath $dist) { Remove-Item -LiteralPath $dist -Recurse }
+# Limpa só o conteúdo: a própria pasta pode estar aberta no Explorador ou em um terminal.
+if (Test-Path -LiteralPath $dist) { Get-ChildItem -LiteralPath $dist -Force | Remove-Item -Recurse -Force }
 
 Invoke-Dotnet publish "$root\src\Escritorio.App" -c Release -r win-x64 --self-contained -o $files `
     -p:DebugType=none -p:SatelliteResourceLanguages=pt-BR
