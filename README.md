@@ -4,6 +4,12 @@ Um escritório em pixel art que fica na tela do Windows e mostra seus agentes de
 
 ![O escritório em modo demonstração](docs/escritorio.png)
 
+## Baixar
+
+[**Baixar o instalador**](https://github.com/Luiz-Henrique-Silva342/escritorio-dos-agentes/releases/latest/download/EscritorioSetup.exe) para Windows de 64 bits, ou veja [todas as versões](https://github.com/Luiz-Henrique-Silva342/escritorio-dos-agentes/releases).
+
+Ele instala só para o usuário atual, sem administrador. Como não tem assinatura digital, o SmartScreen pode avisar: clique em **Mais informações** e em **Executar assim mesmo**.
+
 ## O que ele mostra
 
 - **O que estão fazendo:** Claude Code, Codex, opencode, Muse, Gemini CLI, Copilot CLI e Qwen Code.
@@ -29,6 +35,10 @@ dotnet test tests\Escritorio.Tests
 powershell -ExecutionPolicy Bypass -File scripts\build-installer.ps1
 ```
 
-O último comando gera `dist\EscritorioSetup.exe`, que instala só para o usuário atual, sem administrador. O instalador não tem assinatura digital, então o SmartScreen pode avisar.
+O último comando gera `dist\EscritorioSetup.exe`.
+
+## Licença
+
+[MIT](LICENSE). A licença vale para o código deste projeto, não para as marcas das IAs.
 
 As marcas pertencem às respectivas empresas; este projeto não tem ligação com elas.
