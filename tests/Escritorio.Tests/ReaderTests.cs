@@ -32,6 +32,38 @@ public class ReaderTests
         Assert.Equal("s1", r[1].ParentId);
     }
 
+    static object WrapUp(object input) => ToolUse("w", "mcp__ccd_turn__wrap_up", input);
+
+    static AgentInfo Claude(string status, params object[] log)
+    {
+        Clean();
+        ClaudeSession("s1", Environment.ProcessId, status: status);
+        Write(".claude/projects/p/s1.jsonl", log);
+        return new AgentMonitor().Read().Single();
+    }
+
+    static readonly object Password = new { ask = "Já confirmou a senha?", blocked = true, actions = new[] { new { label = "Já confirmei" } } };
+
+    [Fact]
+    public void Claude_TurnEndedAskingTheUser_NeedsYou()
+    {
+        var a = Claude("idle", WrapUp(Password), ToolResult("w"));
+        Assert.Equal((Kind.Wait, "Já confirmou a senha?"), (a.Kind, a.Detail));
+        Assert.Equal(Kind.Wait, Claude("idle", WrapUp(new { ask = "Publico?", actions = new[] { new { label = "Sim" } } }), ToolResult("w")).Kind);
+    }
+
+    [Fact]
+    public void Claude_NothingPending_IsOnBreak()
+    {
+        object[] asked = [WrapUp(Password), ToolResult("w")];
+        Assert.Equal(Kind.Idle, Claude("idle", WrapUp(new { recap = "Pronto" }), ToolResult("w")).Kind);
+        Assert.Equal(Kind.Idle, Claude("idle", WrapUp(new { ask = "Arquivar?", actions = new[] { new { action = "archive" } } }), ToolResult("w")).Kind);
+        Assert.Equal(Kind.Idle, Claude("idle", [.. asked, new { type = "user", message = new { role = "user", content = "Já" } }]).Kind);
+        Assert.Equal(Kind.Idle, Claude("idle", [.. asked, new { type = "user", message = new { role = "user", content = new[] { new { type = "text", text = "Já" } } } }]).Kind);
+        Assert.Equal(Kind.Think, Claude("busy", asked).Kind);
+        Assert.Equal(Kind.Idle, Claude("idle", WrapUp(new { ask = 5, blocked = "x", actions = "y" }), ToolResult("w")).Kind);
+    }
+
     [Fact]
     public void Claude_OneBrokenSession_DoesNotHideTheOthers()
     {

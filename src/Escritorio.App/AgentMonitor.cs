@@ -51,22 +51,24 @@ public class AgentMonitor : IAgentSource
             ? DateTimeOffset.FromUnixTimeMilliseconds(t.GetInt64()).LocalDateTime : DateTime.Now;
 
         var dir = FindProjectDir(id);
-        var action = (Kind: Kind.Think, Verb: "PENSANDO", Detail: "");
-        if (dir != null) action = Follow(Path.Combine(dir, id + ".jsonl"), used).Current;
+        var log = dir == null ? null : Follow(Path.Combine(dir, id + ".jsonl"), used);
+        var action = log?.Current ?? (Kind: Kind.Think, Verb: "PENSANDO", Detail: "");
         if (status.StartsWith("wait")) action = (Kind.Wait, "PRECISA DE VOCÊ", action.Detail);
+        // Terminou a vez pedindo algo: para o Claude Code está parado, mas quem falta agir é o usuário.
+        else if (status == "idle" && log?.Ask is { Length: > 0 } ask) action = (Kind.Wait, "PRECISA DE VOCÊ", ask);
         else if (status == "idle") action = (Kind.Idle, "NA PAUSA", "");
         result.Add(new(id, null, name, project, action.Kind, action.Verb, action.Detail, since));
 
         if (dir == null) return;
         var subDir = Path.Combine(dir, id, "subagents");
         if (!Directory.Exists(subDir)) return;
-        foreach (var log in Directory.EnumerateFiles(subDir, "agent-*.jsonl", SearchOption.AllDirectories))
+        foreach (var subLog in Directory.EnumerateFiles(subDir, "agent-*.jsonl", SearchOption.AllDirectories))
         {
             // Rede de segurança para subagentes interrompidos, que nunca são marcados como terminados.
-            var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(log);
+            var age = DateTime.UtcNow - File.GetLastWriteTimeUtc(subLog);
             if (age > (status == "idle" ? TimeSpan.FromMinutes(2) : TimeSpan.FromMinutes(15))) continue;
             string type = "", desc = "";
-            var meta = Path.ChangeExtension(log, ".meta.json");
+            var meta = Path.ChangeExtension(subLog, ".meta.json");
             if (File.Exists(meta))
             {
                 using var m = JsonDocument.Parse(ReadShared(meta));
@@ -74,9 +76,9 @@ public class AgentMonitor : IAgentSource
                 type = Str(m.RootElement, "agentType");
                 desc = Str(m.RootElement, "description");
             }
-            var a = Follow(log, used).Current;
+            var a = Follow(subLog, used).Current;
             var subName = desc != "" ? desc : type != "" ? type : "subagente";
-            result.Add(new(Path.GetFileNameWithoutExtension(log), id, subName, project, a.Kind, a.Verb, a.Detail, File.GetCreationTime(log)));
+            result.Add(new(Path.GetFileNameWithoutExtension(subLog), id, subName, project, a.Kind, a.Verb, a.Detail, File.GetCreationTime(subLog)));
         }
     }
 
@@ -130,7 +132,10 @@ class Transcript(string path) : JsonlTail(path)
     public (Kind Kind, string Verb, string Detail) Current =>
         _order.Count > 0 ? _open[_order[^1]] : (Kind.Think, "PENSANDO", "");
 
-    protected override void Reset() { _open.Clear(); _order.Clear(); }
+    /// <summary>Pergunta ou pedido com que o Claude encerrou a vez, até o usuário responder.</summary>
+    public string Ask { get; private set; } = "";
+
+    protected override void Reset() { _open.Clear(); _order.Clear(); Ask = ""; }
 
     protected override void Line(ReadOnlyMemory<byte> line)
     {
@@ -146,15 +151,19 @@ class Transcript(string path) : JsonlTail(path)
         if (!doc.RootElement.TryGetProperty("message", out var msg) || msg.ValueKind != JsonValueKind.Object
             || !msg.TryGetProperty("content", out var content)) return;
         // Uma nova mensagem do usuário encerra qualquer ferramenta que tenha ficado sem resposta.
-        if (type == "user" && content.ValueKind == JsonValueKind.String) { _open.Clear(); _order.Clear(); return; }
+        if (type == "user" && content.ValueKind == JsonValueKind.String) { Reset(); return; }
         if (content.ValueKind != JsonValueKind.Array) return;
         foreach (var part in content.EnumerateArray())
         {
             switch (AgentMonitor.Str(part, "type"))
             {
+                case "text" when type == "user": // mensagem com imagem ou arquivo junto
+                    Reset();
+                    break;
                 case "tool_use":
                     var id = AgentMonitor.Str(part, "id");
                     part.TryGetProperty("input", out var input);
+                    if (AgentMonitor.Str(part, "name").EndsWith("__wrap_up", StringComparison.Ordinal)) Ask = Pending(input);
                     if (_open.TryAdd(id, Tools.Describe(AgentMonitor.Str(part, "name"), input))) _order.Add(id);
                     break;
                 case "tool_result":
@@ -163,5 +172,15 @@ class Transcript(string path) : JsonlTail(path)
                     break;
             }
         }
+    }
+
+    /// <summary>O pedido do fim da vez. Ofertas opcionais do app (arquivar, criar commit) não contam.</summary>
+    static string Pending(JsonElement input)
+    {
+        var ask = AgentMonitor.Str(input, "ask");
+        if (ask == "" || (input.TryGetProperty("blocked", out var b) && b.ValueKind == JsonValueKind.True)) return ask;
+        bool onlyOffers = input.TryGetProperty("actions", out var acts) && acts.ValueKind == JsonValueKind.Array
+            && acts.GetArrayLength() > 0 && acts.EnumerateArray().All(a => AgentMonitor.Str(a, "action") != "");
+        return onlyOffers ? "" : ask;
     }
 }
